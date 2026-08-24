@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.env
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+.vscode/
+.idea/
+
+# Generated data - regenerate with `python -m recoveriq.generate`
+data/*.csv
+!data/.gitkeep
+
+# Eval outputs
+reports/
+*.log
