@@ -25,6 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .error_codes import MESSAGE_TEMPLATES, UNINFORMATIVE_MESSAGES, codes_for
 from .simulator import SALARY_DAYS, LatentState
 from .taxonomy import RAIL_PROFILES, FailureCause, Rail
 
@@ -76,7 +77,8 @@ class Transaction:
     issuer_bank: str
     attempted_at: str
     status: str  # SUCCESS or FAILED
-    failure_cause: str  # empty for successes
+    error_code: str  # raw provider code, empty for successes
+    error_message: str  # raw provider free text, empty for successes
     gateway_response_ms: int
     is_recurring: bool
     prior_failures_30d: int
@@ -88,6 +90,45 @@ ISSUER_BANKS = [
 ]
 # Larger banks carry more traffic and, in absolute terms, more outages.
 BANK_WEIGHTS = np.array([0.19, 0.16, 0.21, 0.11, 0.07, 0.08, 0.06, 0.04, 0.05, 0.03])
+
+
+def _emit_gateway_response(
+    rng: np.random.Generator, cause: FailureCause, rail: Rail
+) -> tuple[str, str]:
+    """
+    Produce the raw code and free text a provider would actually return.
+
+    Codes are sampled in proportion to how strongly they indicate the cause,
+    so unambiguous codes dominate but overloaded ones like `05` show up often
+    enough to matter. Messages are noisy: some are informative, some are
+    truncated, and roughly one in eight carries no signal at all.
+    """
+    candidates = codes_for(cause, rail)
+    if not candidates:
+        code = "UNKNOWN"
+    else:
+        weights = np.array([w for _, w in candidates], dtype=float)
+        weights = weights / weights.sum()
+        code = candidates[int(rng.choice(len(candidates), p=weights))][0].code
+
+    if rng.random() < 0.13:
+        message = UNINFORMATIVE_MESSAGES[int(rng.integers(0, len(UNINFORMATIVE_MESSAGES)))]
+    else:
+        # Providers mislabel. Roughly one message in nine describes a
+        # different cause the same code could plausibly carry, so free text
+        # cannot be trusted as ground truth even when it looks specific.
+        source = cause
+        if rng.random() < 0.11 and candidates:
+            siblings = [c for ec, _ in candidates for c in ec.causes if c is not cause]
+            if siblings:
+                source = siblings[int(rng.integers(0, len(siblings)))]
+        options = MESSAGE_TEMPLATES[source]
+        message = options[int(rng.integers(0, len(options)))]
+        # Providers truncate. Occasionally the useful half is the half lost.
+        if rng.random() < 0.07 and len(message) > 14:
+            message = message[: int(rng.integers(8, len(message)))].rstrip()
+
+    return code, message
 
 
 def _sample_amount(rng: np.random.Generator, category: str, segment: str) -> float:
@@ -321,9 +362,9 @@ def generate(
                 moment=moment, remaining_outage_min=remaining_outage, segment=segment,
             )
             latent_rows.append({"txn_id": txn_id, "failure_cause": cause.value, **asdict(latent)})
-            cause_value = cause.value
+            error_code, error_message = _emit_gateway_response(rng, cause, rail)
         else:
-            cause_value = ""
+            error_code, error_message = "", ""
 
         txn_rows.append(
             Transaction(
@@ -336,7 +377,8 @@ def generate(
                 issuer_bank=bank,
                 attempted_at=moment.isoformat(),
                 status="FAILED" if failed else "SUCCESS",
-                failure_cause=cause_value,
+                error_code=error_code,
+                error_message=error_message,
                 gateway_response_ms=int(
                     rng.gamma(2.0, 320.0) * (3.2 if failed and is_outage else 1.0)
                 ),

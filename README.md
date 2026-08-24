@@ -31,7 +31,19 @@ transactions.csv ──► classifier ──► policy agent ──► retry pla
                         (uplift vs baseline)   (counterfactual truth)
 ```
 
-**1. Failure classifier** — maps raw gateway responses to one of ten root causes.
+**1. Failure classifier** — maps raw gateway responses to one of ten root causes. Three tiers: unambiguous provider codes resolve by lookup, free text disambiguates overloaded codes, and transaction context breaks the remaining ties. Every prediction carries a confidence and a reason.
+
+**92.1% accuracy against a 77.5% code-only baseline** — 64.7% of the baseline's errors removed. The problem is real: `UNKNOWN` is the single most common response code in generated traffic, and ISO-8583 `05` hides four different causes behind one number.
+
+The strongest signal turns out not to be in the response at all. Distinguishing a bank outage from an isolated decline works best by asking whether *other customers on the same bank are failing right now* — a fleet-level feature computable from the ledger alone.
+
+| Tier | Share of failures | Accuracy |
+|---|---|---|
+| Code lookup | 59.4% | 100% |
+| Text signals | 31.9% | 91.3% |
+| Context priors | 8.8% | 41.2% |
+
+The context tier is weak, and that is reported rather than hidden: it handles only the cases where the provider told us nothing useful. Those 8.8% are the ones the LLM policy layer will be asked to reason about.
 
 **2. Retry policy agent** — reads the recovery profile for the predicted cause and produces a plan: retry time, rail, and whether the dunning agent should speak. Runs rules-only by default; a local LLM via Ollama handles the ambiguous cases.
 
@@ -83,6 +95,9 @@ python -m recoveriq.generate -n 50000 -d 60
 
 # Verify the oracle behaves
 pytest -q
+
+# Score the classifier against the code-only baseline
+python scripts/eval_classifier.py
 ```
 
 Optional, for the LLM policy layer:
@@ -98,7 +113,8 @@ cp .env.example .env
 - [x] Recovery oracle with counterfactual resolution
 - [x] Synthetic traffic generator
 - [x] Behavioural test suite
-- [ ] Failure classifier
+- [x] Gateway error code catalog (ISO-8583 + NPCI)
+- [x] Three-tier failure classifier
 - [ ] Retry policy agent
 - [ ] Route switcher and dunning agent
 - [ ] Evaluation harness
@@ -109,3 +125,6 @@ cp .env.example .env
 **Why synthetic data.** Real payment failure data is not publicly available, and a recovery system evaluated only on the retries someone already made cannot demonstrate that a different strategy would have done better. The generator is calibrated to published aggregate benchmarks; every parameter sits in `taxonomy.py` where it can be audited and argued with.
 
 **Why rules before LLM.** The rules baseline runs offline, costs nothing, and is deterministic — which makes it a fair comparison point. The LLM layer then has to prove it beats rules on the same harness rather than being assumed better because it is an LLM.
+
+
+**On the classification problem.** Transactions carry only what a provider would actually return: a code and a free-text message. The canonical cause lives in `latent.csv` and is used exclusively for scoring. Message text is deliberately unreliable — 13% of failures carry a message with no signal, and roughly one in nine describes a different cause the same code could plausibly represent, modelling provider mislabelling. Without that noise the text tier scores a suspicious 100%, which flatters the system and would not survive contact with real traffic.
