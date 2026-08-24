@@ -45,7 +45,35 @@ The strongest signal turns out not to be in the response at all. Distinguishing 
 
 The context tier is weak, and that is reported rather than hidden: it handles only the cases where the provider told us nothing useful. Those 8.8% are the ones the LLM policy layer will be asked to reason about.
 
-**2. Retry policy agent** — reads the recovery profile for the predicted cause and produces a plan: retry time, rail, and whether the dunning agent should speak. Runs rules-only by default; a local LLM via Ollama handles the ambiguous cases.
+**2. Retry policy agent** — reads the recovery profile for the predicted cause and produces a plan: retry time, rail, and whether to message the customer. Every attempt must clear its own gateway fee in expected value, so declining to retry is a valid output.
+
+### Results
+
+Scored against the industry-standard fixed schedule, on identical latent conditions:
+
+| Strategy | Recovery | Value | Attempts | Wasted | Net value | % of oracle |
+|---|---|---|---|---|---|---|
+| No retry | 0% | 0% | 0 | — | ₹0 | 0% |
+| Fixed 1h/24h/72h | 48.3% | 45.9% | 2,753 | 25.5% | ₹1,148,968 | 57.3% |
+| Aggressive | 50.7% | 51.5% | 2,839 | 17.6% | ₹1,287,830 | 64.2% |
+| **RecoverIQ** | **82.0%** | **77.4%** | **1,673** | **0.1%** | **₹1,942,673** | **96.6%** |
+
+**+69.7% relative recovery on 39% fewer attempts.** Value per attempt goes from ₹420 to ₹1,164, and wasted attempts — retries with under a 2% chance of succeeding — fall from a quarter of all spend to essentially zero.
+
+The aggressive baseline is the instructive one. It spends *more* than the fixed schedule and recovers barely more, because timing and routing are what matter, not volume.
+
+### Robustness
+
+The agent and the oracle both read the same recovery profiles, which means the agent knows the true shape of the world it plans in. A deployed system would have to learn those parameters and would get them wrong. So the agent's beliefs can be deliberately corrupted:
+
+| Parameter error | Recovery | Value | % of oracle |
+|---|---|---|---|
+| 0% | 82.0% | 77.4% | 96.6% |
+| ±20% | 81.7% | 76.4% | 95.3% |
+| ±40% | 80.2% | 75.1% | 93.8% |
+| ±60% | 79.1% | 72.6% | 90.6% |
+
+At 60% parameter error the agent still recovers 79.1%, against the fixed schedule's 48.3%. **The gains come from structure, not calibration** — from knowing that an expired card needs a different rail and a balance decline needs a different week, rather than from knowing either parameter precisely. That is the result that would survive contact with real traffic.
 
 **3. Route switcher** — picks the fallback rail by conversion quality and friction, not availability alone.
 
@@ -98,6 +126,12 @@ pytest -q
 
 # Score the classifier against the code-only baseline
 python scripts/eval_classifier.py
+
+# Compare recovery strategies (--limit keeps it quick)
+python scripts/eval_recovery.py --limit 1500
+
+# Test robustness to a mistaken world model
+python scripts/eval_recovery.py --limit 1200 --sweep
 ```
 
 Optional, for the LLM policy layer:
@@ -115,9 +149,10 @@ cp .env.example .env
 - [x] Behavioural test suite
 - [x] Gateway error code catalog (ISO-8583 + NPCI)
 - [x] Three-tier failure classifier
-- [ ] Retry policy agent
-- [ ] Route switcher and dunning agent
-- [ ] Evaluation harness
+- [x] Retry policy agent with unit economics
+- [x] Counterfactual evaluation harness
+- [x] Robustness testing under model misspecification
+- [ ] Dunning message generation (Ollama)
 - [ ] Dashboard
 
 ## Design notes

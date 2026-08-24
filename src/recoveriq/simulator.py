@@ -276,3 +276,70 @@ def best_possible_recovery(
                 best = (p, elapsed, rail)
 
     return best
+
+
+def best_possible_recovery_multi(
+    cause: FailureCause,
+    latent: LatentState,
+    failed_at: datetime,
+    original_rail: Rail,
+    max_attempts: int = 3,
+    horizon_min: float = 60.0 * 24 * 7,
+    step_min: float = 60.0,
+    min_spacing_min: float = 60.0,
+) -> tuple[float, list[tuple[float, Rail, float]]]:
+    """
+    Oracle upper bound for a strategy allowed several attempts.
+
+    The single-attempt bound is not a ceiling for a three-attempt policy, so
+    comparing a multi-attempt strategy against it produces capture rates above
+    100%. This computes the honest bound: greedily pick the best attempts that
+    are spaced far enough apart to be operationally distinct, apply the same
+    diminishing return each retry incurs, and combine.
+
+    Args:
+        max_attempts: Attempt budget the bound is allowed.
+        min_spacing_min: Minimum gap between chosen attempts, so the bound
+            cannot cheat by stacking retries in the same minute.
+
+    Returns:
+        (probability at least one attempt succeeds, chosen attempts as
+        (elapsed_min, rail, probability) triples)
+    """
+    from .taxonomy import FALLBACK_PREFERENCE
+
+    candidates = {original_rail, *FALLBACK_PREFERENCE}
+    grid: list[tuple[float, Rail, float]] = []
+
+    steps = int(horizon_min / step_min)
+    for i in range(steps + 1):
+        elapsed = i * step_min
+        for rail in candidates:
+            p = success_probability(
+                cause=cause,
+                latent=latent,
+                failed_at=failed_at,
+                original_rail=original_rail,
+                retry_rail=rail,
+                elapsed_min=elapsed,
+                nudge_sent=True,
+                attempt_index=1,
+            )
+            grid.append((elapsed, rail, p))
+
+    grid.sort(key=lambda g: -g[2])
+
+    chosen: list[tuple[float, Rail, float]] = []
+    for elapsed, rail, p in grid:
+        if len(chosen) >= max_attempts:
+            break
+        if any(abs(elapsed - c[0]) < min_spacing_min for c in chosen):
+            continue
+        decayed = p * (0.82 ** len(chosen))
+        chosen.append((elapsed, rail, decayed))
+
+    miss = 1.0
+    for _, _, p in chosen:
+        miss *= 1.0 - p
+
+    return 1.0 - miss, chosen
