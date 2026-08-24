@@ -16,5 +16,8 @@ data/*.csv
 !data/.gitkeep
 
 # Eval outputs
-reports/
 *.log
+
+# The generated report is committed so it can be served by GitHub Pages.
+reports/*
+!reports/index.html

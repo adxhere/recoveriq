@@ -132,6 +132,9 @@ python scripts/eval_recovery.py --limit 1500
 
 # Test robustness to a mistaken world model
 python scripts/eval_recovery.py --limit 1200 --sweep
+
+# Build the results report (reports/index.html)
+python scripts/build_report.py --limit 1200
 ```
 
 Optional, for the LLM policy layer:
@@ -152,8 +155,8 @@ cp .env.example .env
 - [x] Retry policy agent with unit economics
 - [x] Counterfactual evaluation harness
 - [x] Robustness testing under model misspecification
+- [x] Results report with charts
 - [ ] Dunning message generation (Ollama)
-- [ ] Dashboard
 
 ## Design notes
 
