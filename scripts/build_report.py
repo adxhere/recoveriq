@@ -400,14 +400,20 @@ def build_html(
     margin-top: 64px; padding-top: 26px; border-top: 1px solid var(--rule);
     font-family: var(--mono); font-size: 12px; color: var(--slate);
   }}
-  .dot {{ animation: pop .4s cubic-bezier(.2,.9,.3,1.2) backwards; animation-delay: calc(var(--i) * 55ms + .2s); }}
-  .bar {{ animation: grow .55s cubic-bezier(.2,.8,.3,1) backwards; animation-delay: calc(var(--i) * 90ms + .1s); transform-origin: left center; }}
-  .trend {{ stroke-dasharray: 900; stroke-dashoffset: 900; animation: draw 1.1s ease-out .3s forwards; }}
-  @keyframes pop {{ from {{ transform: scale(0); opacity: 0; }} }}
-  @keyframes grow {{ from {{ transform: scaleX(0); }} }}
+  .dot {{ opacity: 0; }}
+  .bar {{ transform: scaleX(0); transform-origin: left center; }}
+  .trend {{ stroke-dasharray: 900; stroke-dashoffset: 900; }}
+  .seen .dot {{ animation: pop .45s cubic-bezier(.2,.9,.3,1.2) forwards; animation-delay: calc(var(--i) * 70ms); }}
+  .seen .bar {{ animation: grow .6s cubic-bezier(.2,.8,.3,1) forwards; animation-delay: calc(var(--i) * 110ms); }}
+  .seen .trend {{ animation: draw 1.2s ease-out .15s forwards; }}
+  @keyframes grow {{ to {{ transform: scaleX(1); }} }}
   @keyframes draw {{ to {{ stroke-dashoffset: 0; }} }}
+  @keyframes pop {{ to {{ transform: scale(1); opacity: 1; }} }}
   @media (prefers-reduced-motion: reduce) {{
-    .dot, .bar, .trend {{ animation: none; stroke-dashoffset: 0; }}
+    .dot {{ opacity: 1; }}
+    .bar {{ transform: scaleX(1); }}
+    .trend {{ stroke-dashoffset: 0; }}
+    .seen .dot, .seen .bar, .seen .trend {{ animation: none; }}
   }}
   @media (max-width: 720px) {{
     .split {{ grid-template-columns: 1fr; }}
@@ -520,6 +526,26 @@ def build_html(
 </footer>
 
 </div>
+<script>
+  // Charts animate when they scroll into view, not on page load, so a reader
+  // arriving at the third section still sees it draw. Fires once per chart.
+  (function () {{
+    var charts = document.querySelectorAll('.panel');
+    if (!('IntersectionObserver' in window)) {{
+      charts.forEach(function (c) {{ c.classList.add('seen'); }});
+      return;
+    }}
+    var io = new IntersectionObserver(function (entries) {{
+      entries.forEach(function (e) {{
+        if (e.isIntersecting) {{
+          e.target.classList.add('seen');
+          io.unobserve(e.target);
+        }}
+      }});
+    }}, {{ threshold: 0.25 }});
+    charts.forEach(function (c) {{ io.observe(c); }});
+  }})();
+</script>
 </body>
 </html>"""
 
