@@ -403,7 +403,9 @@ def build_html(
   .dot {{ opacity: 0; }}
   .bar {{ transform: scaleX(0); transform-origin: left center; }}
   .trend {{ stroke-dasharray: 900; stroke-dashoffset: 900; }}
-  .seen .dot {{ animation: pop .45s cubic-bezier(.2,.9,.3,1.2) forwards; animation-delay: calc(var(--i) * 70ms); }}
+  /* Paced for narration: the ten dots reveal over roughly two seconds, slow
+     enough to name each cause as it lands. */
+  .seen .dot {{ animation: pop .6s cubic-bezier(.2,.9,.3,1.2) forwards; animation-delay: calc(var(--i) * 175ms); }}
   .seen .bar {{ animation: grow .6s cubic-bezier(.2,.8,.3,1) forwards; animation-delay: calc(var(--i) * 110ms); }}
   .seen .trend {{ animation: draw 1.2s ease-out .15s forwards; }}
   @keyframes grow {{ to {{ transform: scaleX(1); }} }}
@@ -542,7 +544,14 @@ def build_html(
           io.unobserve(e.target);
         }}
       }});
-    }}, {{ threshold: 0.25 }});
+    }}, {{
+      // A tall chart can be 25% visible the moment the page loads, which fired
+      // the first one before the reader had scrolled anywhere. Requiring the
+      // top edge to cross three-quarters of the viewport means every chart
+      // animates when it is actually being looked at.
+      threshold: 0,
+      rootMargin: '0px 0px -25% 0px'
+    }});
     charts.forEach(function (c) {{ io.observe(c); }});
   }})();
 </script>
