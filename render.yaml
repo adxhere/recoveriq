@@ -1,0 +1,18 @@
+# Render blueprint. Connect the repo at render.com and it reads this file.
+#
+# The free plan spins the service down after 15 minutes without traffic and
+# takes roughly a minute to wake, which is fine for a portfolio link and worth
+# knowing before a live demo: open it once beforehand.
+services:
+  - type: web
+    name: recoveriq-console
+    runtime: python
+    plan: free
+    region: singapore          # closest Render region to Chennai
+    buildCommand: pip install -r requirements.txt && pip install -e .
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"

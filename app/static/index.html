@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RecoverIQ Console</title>
+<meta name="description" content="Diagnoses failed payments from raw gateway responses and plans their recovery.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span class="brand-name">RecoverIQ</span>
+    <span class="brand-sub">recovery console</span>
+  </div>
+  <nav class="viewswitch" role="tablist" aria-label="Views">
+    <button role="tab" class="vs-btn is-active" data-view="bench" aria-selected="true">Decision bench</button>
+    <button role="tab" class="vs-btn" data-view="queue" aria-selected="false">Failure queue</button>
+    <button role="tab" class="vs-btn" data-view="benchmark" aria-selected="false">Benchmark</button>
+  </nav>
+  <div class="status" id="status" aria-live="polite">
+    <span class="dot" aria-hidden="true"></span><span id="status-text">connecting</span>
+  </div>
+</header>
+
+<main>
+
+<!-- ───────────────────────── DECISION BENCH ───────────────────────── -->
+<section class="view is-active" id="view-bench" role="tabpanel" aria-label="Decision bench">
+  <div class="bench">
+
+    <!-- Narrow screens stack the form above the verdict, so the decision would
+         scroll out of sight while you change it. This keeps it in view. -->
+    <div class="mini-verdict" id="mini">
+      <span class="mini-cause" id="m-cause"></span>
+      <span class="mini-plan" id="m-plan"></span>
+    </div>
+
+    <form class="failure" id="failure-form" autocomplete="off">
+      <h2 class="panel-title">Build a failure</h2>
+      <p class="panel-note">Everything here is what a payment provider would actually hand you. Change anything and the decision updates.</p>
+
+      <div class="field">
+        <label for="f-rail">Payment rail</label>
+        <select id="f-rail" name="rail"></select>
+      </div>
+
+      <div class="field">
+        <label for="f-code">Provider response code</label>
+        <select id="f-code" name="error_code"></select>
+        <p class="hint" id="code-hint"></p>
+      </div>
+
+      <div class="field">
+        <label for="f-message">Provider message</label>
+        <input type="text" id="f-message" name="error_message" placeholder="leave empty for no signal">
+        <p class="hint" id="message-hint">Providers often send nothing useful here.</p>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="f-amount">Amount</label>
+          <div class="prefixed">
+            <span aria-hidden="true">&#8377;</span>
+            <input type="number" id="f-amount" name="amount_inr" value="3500" min="1" max="1000000" step="100">
+          </div>
+        </div>
+        <div class="field">
+          <label for="f-bank">Issuer bank</label>
+          <select id="f-bank" name="issuer_bank"></select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="f-health">
+          How this bank is failing right now
+          <output class="readout" id="health-out">1.0&times; normal</output>
+        </label>
+        <input type="range" id="f-health" name="bank_health_multiple" min="1" max="8" step="0.5" value="1">
+        <p class="hint">Other customers on the same bank. The strongest clue the response itself does not carry.</p>
+      </div>
+
+      <div class="field">
+        <label for="f-salary">
+          Days until payday
+          <output class="readout" id="salary-out">9 days</output>
+        </label>
+        <input type="range" id="f-salary" name="days_to_salary" min="0" max="25" step="1" value="9">
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="f-segment">Customer</label>
+          <select id="f-segment" name="customer_segment"></select>
+        </div>
+        <div class="field">
+          <label for="f-prior">Recent failures</label>
+          <input type="number" id="f-prior" name="prior_failures_30d" value="0" min="0" max="20" step="1">
+        </div>
+      </div>
+
+      <div class="field checkline">
+        <label for="f-recurring"><input type="checkbox" id="f-recurring" name="is_recurring"> Recurring debit</label>
+      </div>
+
+      <details class="advanced">
+        <summary>Break the agent's assumptions</summary>
+        <div class="field">
+          <label for="f-noise">
+            Error in its recovery model
+            <output class="readout" id="noise-out">none</output>
+          </label>
+          <input type="range" id="f-noise" name="belief_noise" min="0" max="0.8" step="0.1" value="0">
+          <p class="hint">A deployed system would have to learn these parameters and would get them wrong. This corrupts them on purpose.</p>
+        </div>
+      </details>
+    </form>
+
+    <div class="decision">
+      <div class="verdict" id="verdict">
+        <div class="verdict-head">
+          <h2 class="panel-title">Diagnosis</h2>
+          <span class="tierchip" id="d-tier">&nbsp;</span>
+        </div>
+        <p class="cause" id="d-cause">&nbsp;</p>
+        <div class="confbar" role="img" aria-label="Confidence">
+          <div class="confbar-fill" id="d-conffill"></div>
+        </div>
+        <p class="confline"><span id="d-conf">&nbsp;</span> <span id="d-flag" class="flag"></span></p>
+        <p class="reason" id="d-reason">&nbsp;</p>
+        <p class="shape" id="d-shape">&nbsp;</p>
+      </div>
+
+      <div class="track-panel">
+        <div class="verdict-head">
+          <h2 class="panel-title">When it retries</h2>
+          <span class="legend">
+            <i class="sw sw-saffron"></i>same rail
+            <i class="sw sw-teal"></i>switched
+            <i class="sw sw-coral"></i>fixed schedule
+          </span>
+        </div>
+        <svg id="track" viewBox="0 0 900 150" role="img" aria-label="Planned retry attempts on a logarithmic time axis"></svg>
+      </div>
+
+      <div class="attempts" id="attempts"></div>
+
+      <div class="versus" id="versus"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────── FAILURE QUEUE ───────────────────────── -->
+<section class="view" id="view-queue" role="tabpanel" aria-label="Failure queue" hidden>
+  <div class="queue-wrap">
+    <div class="queue-side">
+      <h2 class="panel-title">Live failures</h2>
+      <p class="panel-note" id="queue-count">Loading the ledger.</p>
+      <div class="filters">
+        <div class="field">
+          <label for="q-cause">Diagnosed as</label>
+          <select id="q-cause"><option value="">Anything</option></select>
+        </div>
+        <div class="field">
+          <label for="q-rail">Rail</label>
+          <select id="q-rail"><option value="">Any rail</option></select>
+        </div>
+        <div class="field checkline">
+          <label for="q-flagged"><input type="checkbox" id="q-flagged"> Only ones it is unsure about</label>
+        </div>
+      </div>
+      <p class="panel-note">Each row has already been read and has a decision attached. Pick one to see the reasoning.</p>
+    </div>
+
+    <div class="queue-main">
+      <div class="table-scroll">
+        <table class="qtable">
+          <thead>
+            <tr>
+              <th>Payment</th><th>Code</th><th>Read as</th>
+              <th class="num">Confidence</th><th class="num">Amount</th><th>Planned action</th>
+            </tr>
+          </thead>
+          <tbody id="qbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <aside class="drawer" id="drawer" hidden aria-label="Payment detail">
+    <button class="drawer-close" id="drawer-close" aria-label="Close detail">&times;</button>
+    <div id="drawer-body"></div>
+  </aside>
+</section>
+
+<!-- ───────────────────────── BENCHMARK ───────────────────────── -->
+<section class="view" id="view-benchmark" role="tabpanel" aria-label="Benchmark" hidden>
+  <div class="bm">
+    <div class="bm-head">
+      <h2 class="panel-title">Scored against the same hidden conditions</h2>
+      <p class="panel-note" id="bm-note">Every strategy replays the identical failure set. A retry's outcome is resolved against a hidden state fixed before any strategy ran, so the difference between them is policy rather than luck.</p>
+    </div>
+    <div id="bm-body"></div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <span>Synthetic traffic calibrated to Indian payment characteristics.</span>
+  <a href="https://github.com/adxhere/recoveriq">Source</a>
+  <a href="/docs">API</a>
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

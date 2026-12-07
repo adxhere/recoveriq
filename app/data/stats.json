@@ -1,0 +1,71 @@
+{
+  "available": true,
+  "meta": {
+    "failures": 900,
+    "generated_at": "2026-12-06T14:41:32+00:00"
+  },
+  "strategies": [
+    {
+      "key": "fixed_1_24_72",
+      "label": "Fixed 1h / 24h / 72h",
+      "recovery_rate": 0.4767,
+      "value_recovery_rate": 0.4617,
+      "attempts": 2071,
+      "waste_rate": 0.2598,
+      "cost_inr": 5177.5,
+      "net_value_inr": 883171.74,
+      "value_per_attempt": 428.95,
+      "oracle_capture": 0.5779
+    },
+    {
+      "key": "aggressive",
+      "label": "Aggressive retry",
+      "recovery_rate": 0.4956,
+      "value_recovery_rate": 0.5076,
+      "attempts": 2135,
+      "waste_rate": 0.1831,
+      "cost_inr": 5721.8,
+      "net_value_inr": 970971.68,
+      "value_per_attempt": 457.47,
+      "oracle_capture": 0.6354
+    },
+    {
+      "key": "recoveriq",
+      "label": "RecoverIQ",
+      "recovery_rate": 0.8178,
+      "value_recovery_rate": 0.7678,
+      "attempts": 1255,
+      "waste_rate": 0.0016,
+      "cost_inr": 3273.04,
+      "net_value_inr": 1474185.67,
+      "value_per_attempt": 1177.26,
+      "oracle_capture": 0.9611
+    }
+  ],
+  "headline": {
+    "relative_gain_pct": 71.6,
+    "fewer_attempts_pct": 39.4,
+    "waste_before": 0.2598,
+    "waste_after": 0.0016,
+    "classifier_accuracy": 93.7,
+    "classifier_baseline": 79.1
+  },
+  "robustness": [
+    {
+      "noise": 0.0,
+      "recovery_rate": 0.8178
+    },
+    {
+      "noise": 0.2,
+      "recovery_rate": 0.8111
+    },
+    {
+      "noise": 0.4,
+      "recovery_rate": 0.7978
+    },
+    {
+      "noise": 0.6,
+      "recovery_rate": 0.7844
+    }
+  ]
+}

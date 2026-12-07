@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=8.0
+httpx>=0.27          # FastAPI's TestClient needs it
+playwright>=1.44     # screenshotting the report and console

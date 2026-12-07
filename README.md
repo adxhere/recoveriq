@@ -135,6 +135,9 @@ python scripts/eval_recovery.py --limit 1200 --sweep
 
 # Build the results report (reports/index.html)
 python scripts/build_report.py --limit 1200
+
+# Run the console
+uvicorn app.main:app --reload
 ```
 
 Optional, for the LLM policy layer:
@@ -143,6 +146,62 @@ Optional, for the LLM policy layer:
 ollama pull llama3.1:8b
 cp .env.example .env
 ```
+
+## The console
+
+The engine decides; the console is where you watch it decide. It is a FastAPI
+service wrapping the same package the tests exercise — no logic is duplicated,
+and no recovery reasoning lives in the web layer.
+
+**Live:** https://recoveriq-console.onrender.com
+
+Three views:
+
+**Decision bench.** Build a failure by hand — rail, provider code, message,
+amount, bank, how badly that bank is currently failing, how close payday is —
+and watch the diagnosis and the retry plan change as you move anything. The
+plan is drawn on a logarithmic time axis against ghost marks at 1h, 24h and
+72h, so the gap between what the agent does and what a fixed schedule does is
+visible rather than argued.
+
+The case worth trying first is the one it opens on: a `GATEWAY_ERROR` with the
+message "Error", which tells you nothing. Drag the bank-health slider up and
+around 3× the diagnosis flips from a transient gateway fault to a bank outage,
+the wait stretches from eighteen minutes to a couple of hours, and the retry
+routes to a different rail. Nothing in the provider's response changed.
+
+**Failure queue.** The ledger, already read. Every row carries a cause, a
+confidence and a planned action, and opening one shows the reasoning, the
+context it decided from, and whether it got the cause right — the recorded
+cause is used for scoring and is never visible to the classifier.
+
+**Benchmark.** The strategy comparison, precomputed by
+`scripts/build_app_stats.py` because scoring against the oracle takes minutes.
+
+### Running it
+
+```bash
+pip install -r requirements.txt
+pip install -e .
+uvicorn app.main:app --reload
+```
+
+Then open http://127.0.0.1:8000. Interactive API docs are at `/docs`.
+
+The console ships with a small ledger in `app/data/` so a fresh clone runs with
+no build step. To rebuild it, and the benchmark with it:
+
+```bash
+python -m recoveriq.generate -n 8000 -d 60 -o app/data
+python scripts/build_app_stats.py --limit 1200
+```
+
+### Deploying
+
+`render.yaml` is a Render blueprint: connect the repo at render.com and it
+reads the file. The free plan spins down after 15 minutes idle and takes about
+a minute to wake, which is worth knowing before a live demo — open it once
+beforehand.
 
 ## Status
 
@@ -156,7 +215,9 @@ cp .env.example .env
 - [x] Counterfactual evaluation harness
 - [x] Robustness testing under model misspecification
 - [x] Results report with charts
-- [ ] Dunning message generation (Ollama)
+- [x] Web console: decision bench, failure queue, live benchmark
+- [x] HTTP API over the engine, with tests
+- [ ] Dunning message generation
 
 ## Design notes
 
